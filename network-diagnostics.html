@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Test Conectivitate & Latență Browser</title>
+<style>
+:root{--bg:#091321;--panel:#122238;--line:#2b4562;--txt:#edf5ff;--muted:#9eb3ca;--cyan:#58d8e8;--green:#70e2aa;--gold:#ffd166;--red:#ff7585}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(circle at 50% -10%,#1b4160,transparent 42%),var(--bg);color:var(--txt);font:15px/1.45 system-ui,Segoe UI,Arial;padding:20px}
+.wrap{max-width:860px;margin:auto}
+h1{margin:0 0 6px;font-size:22px;color:var(--cyan)}
+.sub{color:var(--muted);font-size:13px;margin-bottom:18px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:14px}
+button{background:var(--cyan);color:#071522;border:0;padding:10px 14px;border-radius:10px;font:inherit;font-weight:800;cursor:pointer;margin-right:8px}
+button.sec{background:#29415e;color:var(--txt)}
+.row{display:flex;justify-content:space-between;align-items:center;padding:10px 12px;background:#182d47;border:1px solid #2e4b6c;border-radius:11px;margin-top:8px;font-size:13px}
+.ok{color:var(--green);font-weight:800}
+.bad{color:var(--red);font-weight:800}
+.info{color:var(--gold);font-weight:700}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>📡 Verificare Rețea, Latență HTTP & WebRTC</h1>
+  <div class="sub">Utilitar HTML pentru a verifica starea conexiunii, latența către resurse externe și disponibilitatea WebRTC (necesar pentru multiplayer P2P).</div>
+
+  <div class="panel">
+    <button onclick="runAllChecks()">Rulează testele acum</button>
+    <button class="sec" onclick="checkWebRTC()">Verifică WebRTC / ICE</button>
+    <div id="envInfo" class="row"><span class="info">Se citesc proprietățile conexiunii...</span></div>
+  </div>
+
+  <div class="panel">
+    <div style="font-weight:800">Rezultate teste</div>
+    <div id="results"></div>
+  </div>
+</div>
+<script>
+function showEnv() {
+  const online = navigator.onLine ? '<span class="ok">ONLINE</span>' : '<span class="bad">OFFLINE</span>';
+  const conn = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+  const eff = conn?.effectiveType ? ` • Tip estimat: <b>${conn.effectiveType}</b>` : '';
+  const rtt = conn?.rtt ? ` • RTT: <b>${conn.rtt} ms</b>` : '';
+  document.getElementById('envInfo').innerHTML = `<span>Stare browser: ${online}${eff}${rtt}</span><span class="info">${location.protocol}</span>`;
+}
+
+function addResult(title, statusHtml, detail) {
+  const div = document.createElement('div');
+  div.className = 'row';
+  div.innerHTML = `<div><b>${title}</b><div style="color:var(--muted);font-size:12px">${detail}</div></div><div>${statusHtml}</div>`;
+  document.getElementById('results').appendChild(div);
+}
+
+async function pingEndpoint(label, url) {
+  const t0 = performance.now();
+  try {
+    await fetch(url, { mode: 'no-cors', cache: 'no-store' });
+    const ms = Math.round(performance.now() - t0);
+    addResult(label, `<span class="ok">${ms} ms</span>`, url);
+  } catch (e) {
+    addResult(label, `<span class="bad">Eroare</span>`, `${url} — ${e.message || 'blocat'}`);
+  }
+}
+
+async function checkWebRTC() {
+  if (!window.RTCPeerConnection) {
+    addResult('WebRTC (RTCPeerConnection)', '<span class="bad">Indisponibil</span>', 'Browserul sau mediul nu suportă WebRTC.');
+    return;
+  }
+  const pc = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] });
+  let foundSrflx = false;
+  pc.createDataChannel('test');
+  pc.onicecandidate = e => {
+    if (e.candidate && e.candidate.candidate.includes('srflx')) {
+      foundSrflx = true;
+    }
+  };
+  const offer = await pc.createOffer();
+  await pc.setLocalDescription(offer);
+  await new Promise(r => setTimeout(r, 1500));
+  pc.close();
+  if (foundSrflx) {
+    addResult('WebRTC / STUN Candidate (srflx)', '<span class="ok">Detectat</span>', 'Adresa publică reflexivă a fost obținută prin STUN.');
+  } else {
+    addResult('WebRTC / STUN Candidate (srflx)', '<span class="info">Nedetectat în 1.5s</span>', 'O rețea strictă, firewall sau lipsa UDP poate bloca traversarea NAT directă.');
+  }
+}
+
+async function runAllChecks() {
+  document.getElementById('results').innerHTML = '';
+  showEnv();
+  await pingEndpoint('Latență PeerJS CDN', 'https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js');
+  await pingEndpoint('Latență GitHub', 'https://github.com');
+  await pingEndpoint('Latență Cloudflare DNS/HTTP', 'https://1.1.1.1/cdn-cgi/trace');
+  await checkWebRTC();
+}
+
+showEnv();
+runAllChecks();
+</script>
+</body>
+</html>

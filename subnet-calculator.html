@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Calculator Subrețele & Topologie LAN</title>
+<style>
+:root{--bg:#091321;--panel:#122238;--panel2:#182d47;--line:#2b4562;--txt:#edf5ff;--muted:#9eb3ca;--cyan:#58d8e8;--green:#70e2aa;--gold:#ffd166;--red:#ff7585}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(circle at 50% -10%,#1b4160,transparent 42%),var(--bg);color:var(--txt);font:15px/1.45 system-ui,Segoe UI,Arial;padding:20px}
+.wrap{max-width:980px;margin:auto}
+h1{margin:0 0 6px;font-size:22px;color:var(--cyan)}
+.sub{color:var(--muted);font-size:13px;margin-bottom:18px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px}
+label{display:block;font-size:12px;color:var(--muted);margin-bottom:5px;font-weight:700}
+input,select{width:100%;background:#0b1829;border:1px solid #365575;color:var(--txt);padding:10px 12px;border-radius:10px;font:inherit;margin-bottom:12px}
+input:focus,select:focus{outline:none;border-color:var(--cyan)}
+button{background:var(--cyan);color:#071522;border:0;padding:10px 14px;border-radius:10px;font:inherit;font-weight:800;cursor:pointer}
+.cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:10px}
+.stat{background:var(--panel2);border:1px solid #2e4b6c;border-radius:12px;padding:11px}
+.stat .k{font-size:11px;color:var(--muted);text-transform:uppercase}
+.stat .v{font-size:15px;font-weight:800;color:var(--gold);margin-top:3px;word-break:break-all}
+.bin{font-family:monospace;font-size:12px;background:#091422;border:1px solid #28425e;padding:10px;border-radius:10px;color:var(--green);margin-top:10px;word-break:break-all}
+.err{color:var(--red);font-size:13px;font-weight:700;margin-top:6px}
+@media(max-width:760px){.grid{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>🌐 Calculator Subrețele IPv4 & Planificare LAN</h1>
+  <div class="sub">Utilitar rapid pentru adrese IP, măști de subrețea, interval de gazde și împărțire în subrețele.</div>
+  <div class="grid">
+    <section class="panel">
+      <label for="ipInput">Adresă IPv4</label>
+      <input id="ipInput" value="192.168.10.25" placeholder="ex: 192.168.1.10">
+
+      <label for="cidrSelect">Prefix / Mască CIDR</label>
+      <select id="cidrSelect"></select>
+
+      <label for="splitSelect">Împarte subrețeaua în părți egale</label>
+      <select id="splitSelect">
+        <option value="1">1 subrețea (fără împărțire)</option>
+        <option value="2">2 subrețele</option>
+        <option value="4">4 subrețele</option>
+        <option value="8">8 subrețele</option>
+      </select>
+
+      <button onclick="calc()">Calculează</button>
+      <div class="err" id="errBox"></div>
+    </section>
+
+    <section class="panel">
+      <div style="font-weight:800;margin-bottom:6px">Rezultate subrețea</div>
+      <div class="cards" id="stats"></div>
+      <div class="bin" id="binBox"></div>
+    </section>
+  </div>
+</div>
+<script>
+const cidrSel = document.getElementById('cidrSelect');
+for (let p = 8; p <= 30; p++) {
+  const mask = p === 0 ? 0 : (0xffffffff << (32 - p)) >>> 0;
+  const dotted = [24,16,8,0].map(s => (mask >>> s) & 255).join('.');
+  const opt = document.createElement('option');
+  opt.value = p;
+  opt.textContent = `/${p} (${dotted})`;
+  if (p === 24) opt.selected = true;
+  cidrSel.appendChild(opt);
+}
+
+function ipToInt(str) {
+  const parts = str.trim().split('.');
+  if (parts.length !== 4) return null;
+  let res = 0;
+  for (const part of parts) {
+    if (!/^\d+$/.test(part)) return null;
+    const n = Number(part);
+    if (n < 0 || n > 255) return null;
+    res = (res << 8) | n;
+  }
+  return res >>> 0;
+}
+
+function intToIp(num) {
+  return [24,16,8,0].map(s => ((num >>> s) & 255)).join('.');
+}
+
+function calc() {
+  const errBox = document.getElementById('errBox');
+  const ipInt = ipToInt(document.getElementById('ipInput').value);
+  if (ipInt === null) {
+    errBox.textContent = 'Adresă IPv4 invalidă. Exemplu valid: 192.168.10.25';
+    return;
+  }
+  errBox.textContent = '';
+
+  const cidr = Number(cidrSel.value);
+  const split = Number(document.getElementById('splitSelect').value);
+  const newCidr = cidr + Math.log2(split);
+  if (newCidr > 30) {
+    errBox.textContent = 'Prea multe subrețele pentru acest prefix (peste /30).';
+    return;
+  }
+
+  const mask = (0xffffffff << (32 - cidr)) >>> 0;
+  const netAddr = (ipInt & mask) >>> 0;
+  const blockSize = Math.pow(2, 32 - newCidr);
+  const usablePerSub = Math.max(0, blockSize - 2);
+  const subMask = (0xffffffff << (32 - newCidr)) >>> 0;
+  const firstSubNet = (netAddr & subMask) >>> 0;
+  const firstSubBroad = (firstSubNet + blockSize - 1) >>> 0;
+  const firstHost = blockSize > 2 ? intToIp(firstSubNet + 1) : 'N/A';
+  const lastHost = blockSize > 2 ? intToIp(firstSubBroad - 1) : 'N/A';
+
+  const items = [
+    ['Adresă rețea (1)', intToIp(firstSubNet)],
+    ['Broadcast (1)', intToIp(firstSubBroad)],
+    ['Mascǎ efectivă', `/${newCidr} (${intToIp(subMask)})`],
+    ['Gazde utilizabile / subrețea', `${usablePerSub} (total ${split} subrețele)`],
+    ['Prima gazdă', firstHost],
+    ['Ultima gazdă', lastHost]
+  ];
+
+  document.getElementById('stats').innerHTML = items.map(([k,v]) =>
+    `<div class="stat"><div class="k">${k}</div><div class="v">${v}</div></div>`
+  ).join('');
+
+  const bin = [24,16,8,0].map(s => ((firstSubNet >>> s) & 255).toString(2).padStart(8,'0')).join('.');
+  document.getElementById('binBox').textContent = `IP binar (subrețea 1): ${bin}`;
+}
+
+calc();
+</script>
+</body>
+</html>
