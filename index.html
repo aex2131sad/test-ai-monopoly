@@ -341,7 +341,7 @@ function startMatchState(welcomeMsg){
   addLog(welcomeMsg,'good');
   $('dice').textContent='—';
   $('status').innerHTML=`<strong>Meci activ!</strong><br>${welcomeMsg}`;
-  closeModal();
+  endModal();
   syncAll();
 }
 
