@@ -489,6 +489,7 @@ function renderBoard(){
 // ==================== MULTIPLAYER PEERJS (REPARAT & STABILIZAT) ====================
 function cleanupNet(){
   if(net.connectTimer){clearTimeout(net.connectTimer);net.connectTimer=null;}
+  if(net.heartbeatTimer){clearInterval(net.heartbeatTimer);net.heartbeatTimer=null;}
   if(net.peer){try{net.peer.destroy();}catch(e){}}
   net.peer=null;
   net.conns=[];
@@ -555,6 +556,28 @@ function createRoom(){
     $('netChip').textContent=`Gazdă (${id})`;
     $('modeSubtitle').textContent=`Multiplayer Gazdă • Cod cameră: ${id}`;
     renderHostLobby();
+    if(net.heartbeatTimer)clearInterval(net.heartbeatTimer);
+    net.heartbeatTimer=setInterval(()=>{
+      const now=Date.now();
+      let changed=false;
+      net.conns=net.conns.filter(c=>{
+        const dead=!c.conn.open || (now - (c.lastSeen||0) > 8000);
+        if(dead){
+          changed=true;
+          net.lobbySlots=net.lobbySlots.filter(s=>s.peerId!==c.peerId);
+          try{c.conn.close();}catch(e){}
+        }else{
+          try{c.conn.send({type:'ping',t:now});}catch(e){}
+        }
+        return !dead;
+      });
+      if(changed){
+        renderHostLobby();
+        net.conns.forEach(c=>{
+          if(c.conn.open)c.conn.send({type:'joined_ok',roster:net.lobbySlots});
+        });
+      }
+    },3000);
   });
 
   peer.on('connection',conn=>{
@@ -611,8 +634,8 @@ function renderHostLobby(){
     <div class="roster">
       ${net.lobbySlots.map((s,idx)=>`
         <div class="roster-item">
-          <span>${idx===0?'👑':s.type==='bot'?'🤖':'🧑‍💻'} <b>${s.name}</b></span>
-          ${idx>0 && s.type==='bot'?`<button class="danger" style="padding:3px 8px;font-size:11px" onclick="removeLobbyBot(${idx})">Scoate</button>`:`<span class="status-pill">${idx===0?'Gazdă':'Conectat'}</span>`}
+          <span>${idx===0?'👑':s.type==='bot'?'🤖':'🧑‍💻'} <b>${s.name}</b> ${idx>0 && s.type==='human'?`<span class="small">(răspuns acum ${Math.max(0,Math.round((Date.now()-(s.lastSeen||Date.now()))/1000))}s)</span>`:''}</span>
+          ${idx>0 && s.type==='bot'?`<button class="danger" style="padding:3px 8px;font-size:11px" onclick="removeLobbyBot(${idx})">Scoate</button>`:`<span class="status-pill">${idx===0?'Gazdă':'Verificat live'}</span>`}
         </div>
       `).join('')}
     </div>
@@ -722,10 +745,12 @@ function joinRoom(){
 
 function handleHostMessage(conn,data){
   if(data.type==='hello'){
-    // Evităm dublurile dacă clientul trimite hello de 2 ori
     const existing=net.conns.find(c=>c.peerId===data.peerId);
     if(existing){
-      conn.send({type:'joined_ok',roster:net.lobbySlots});
+      existing.conn=conn;
+      existing.lastSeen=Date.now();
+      existing.verified=true;
+      if(conn.open)conn.send({type:'joined_ok',roster:net.lobbySlots});
       return;
     }
     if(net.lobbySlots.length>=4){
@@ -733,13 +758,18 @@ function handleHostMessage(conn,data){
       return;
     }
     const slotIdx=net.lobbySlots.length;
-    net.conns.push({conn,peerId:data.peerId,name:data.name,playerIdx:slotIdx});
-    net.lobbySlots.push({name:data.name,type:'human',peerId:data.peerId});
+    net.conns.push({conn,peerId:data.peerId,name:data.name,playerIdx:slotIdx,lastSeen:Date.now(),verified:true});
+    net.lobbySlots.push({name:data.name,type:'human',peerId:data.peerId,lastSeen:Date.now(),verified:true});
     renderHostLobby();
-    // Confirmăm tuturor clienților lista actualizată din lobby
     net.conns.forEach(c=>{
       if(c.conn.open)c.conn.send({type:'joined_ok',roster:net.lobbySlots});
     });
+  }else if(data.type==='pong'){
+    const sender=net.conns.find(c=>c.conn===conn || c.peerId===data.peerId);
+    if(sender){
+      sender.lastSeen=Date.now();
+      sender.verified=true;
+    }
   }else if(data.type==='req_roll'){
     const sender=net.conns.find(c=>c.conn===conn);
     if(sender && turn===sender.playerIdx && !rolled && !animating && !gameOver){
@@ -756,7 +786,11 @@ function handleHostMessage(conn,data){
 }
 
 function handleGuestMessage(data){
-  if(data.type==='welcome_ack'){
+  if(data.type==='ping'){
+    if(net.hostConn && net.hostConn.open){
+      net.hostConn.send({type:'pong',peerId:net.myPeerId,t:Date.now()});
+    }
+  }else if(data.type==='welcome_ack'){
     const area=$('guestLobbyArea');
     if(area)area.innerHTML=`<span style="color:var(--green)">✅ Conectat la camera <b>${data.roomCode}</b>! Se sincronizează lista de jucători...</span>`;
   }else if(data.type==='joined_ok'){
