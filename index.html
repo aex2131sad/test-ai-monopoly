@@ -1,0 +1,1209 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cyberopoly — Lupta pentru Rețea (Multiplayer)</title>
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<style>
+:root{--bg:#091321;--panel:#122238;--panel2:#1a304a;--line:#2b4562;--txt:#edf5ff;--muted:#9eb3ca;--cyan:#58d8e8;--green:#70e2aa;--gold:#ffd166;--red:#ff7585;--purple:#c18cff}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(circle at 50% -10%,#1b4160,transparent 42%),var(--bg);color:var(--txt);font:15px/1.45 system-ui,Segoe UI,Arial}
+button,input,select{font:inherit;border-radius:10px}
+button{cursor:pointer;border:0;padding:10px 14px;font-weight:750;transition:transform .12s ease,border-color .15s ease,background .15s ease,box-shadow .15s ease}
+button:active:not(:disabled){transform:scale(.97)}
+.primary{background:var(--cyan);color:#071522}
+.primary:hover:not(:disabled){box-shadow:0 0 18px #58d8e866}
+.secondary{background:#29415e;color:var(--txt)}
+.success{background:#1c4d3e;color:#9ff7cf;border:1px solid #70e2aa66}
+.danger{background:#4a1d2b;color:#ffd6dc;border:1px solid #ff758566}
+button:disabled{opacity:.4;cursor:not-allowed}
+input{background:#0b1829;border:1px solid #365575;color:var(--txt);padding:9px 12px;width:100%}
+input:focus{outline:none;border-color:var(--cyan)}
+
+header{max-width:1250px;margin:auto;padding:18px 22px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.brand{font-size:21px;font-weight:900;letter-spacing:1px}.brand b{color:var(--cyan)}.sub{color:var(--muted);font-size:12px}
+.head-btns{display:flex;gap:8px;flex-wrap:wrap}
+main{max-width:1250px;margin:auto;padding:0 18px 28px}
+.topline{display:flex;gap:10px;flex-wrap:wrap;margin:6px 0 15px}
+.chip{background:#12243a;border:1px solid var(--line);border-radius:999px;padding:7px 12px;font-size:13px;color:var(--muted)}.chip strong{color:var(--txt)}
+
+.layout{display:grid;grid-template-columns:minmax(520px,1fr) 335px;gap:16px;align-items:start}
+.board-wrap{background:#0e1b2c;border:1px solid var(--line);border-radius:18px;padding:10px;box-shadow:0 18px 60px #0005}
+.board{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));grid-template-rows:repeat(7,minmax(86px,1fr));gap:5px;aspect-ratio:1/1}
+
+.cell{background:#172a41;border:1px solid #2a415d;border-radius:8px;padding:5px;position:relative;display:flex;flex-direction:column;justify-content:space-between;min-width:0;overflow:hidden;transition:border-color .18s ease,box-shadow .18s ease,transform .18s ease}
+.cell.step-highlight{border-color:#ffffffaa;box-shadow:inset 0 0 18px #58d8e833}
+.cell.center{grid-column:2/7;grid-row:2/7;background:linear-gradient(145deg,#122941,#0c1929);border:1px dashed #31516d;align-items:center;justify-content:center;text-align:center;padding:16px;gap:8px}
+.cell .stripe{height:5px;border-radius:8px;margin:-5px -5px 4px}
+.cell .name{font-size:clamp(9px,1vw,12px);font-weight:800;line-height:1.15}
+.cell .cost{font-size:10px;color:var(--gold);font-weight:700}
+.cell .kind{font-size:9px;color:var(--muted);text-transform:uppercase;letter-spacing:.4px}
+.cell.bonus-cell{border-color:#70e2aa55;background:linear-gradient(180deg,#16333a,#172a41)}
+
+/* Zaruri interactive în centrul tablei */
+.dice-arena{
+  display:flex;flex-direction:column;align-items:center;gap:8px;
+  background:#0a1727cc;border:1px solid #2f5173;border-radius:16px;
+  padding:12px 18px;margin:4px 0;box-shadow:0 10px 28px #0006;
+  cursor:pointer;user-select:none;transition:transform .15s ease,border-color .2s ease,box-shadow .2s ease;
+}
+.dice-arena.can-roll{border-color:var(--cyan);box-shadow:0 0 22px #58d8e833,0 10px 28px #0006}
+.dice-arena.can-roll:hover{transform:translateY(-2px);box-shadow:0 0 28px #58d8e855,0 12px 30px #0007}
+.dice-arena.disabled{cursor:default;opacity:.92}
+.dice-pair{display:flex;gap:14px;align-items:center;justify-content:center}
+.die-box{
+  width:56px;height:56px;border-radius:14px;
+  background:linear-gradient(145deg,#1e3b5c,#11243a);
+  border:2px solid #58d8e888;
+  box-shadow:0 6px 14px #0008,inset 0 1px 0 #ffffff33;
+  display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,1fr);
+  padding:8px;gap:3px;position:relative;
+  transition:transform .15s ease,border-color .2s ease;
+}
+.die-box.other-turn{border-color:#ff758599;background:linear-gradient(145deg,#3b1d2e,#21111c)}
+.die-box.rolling{animation:diceShake .14s infinite alternate ease-in-out}
+@keyframes diceShake{
+  0%{transform:rotate(-11deg) scale(1.06) translateY(-2px)}
+  50%{transform:rotate(8deg) scale(1.1) translateY(1px)}
+  100%{transform:rotate(-6deg) scale(1.05) translateY(-1px)}
+}
+.pip{
+  width:9px;height:9px;border-radius:50%;
+  background:var(--gold);
+  box-shadow:0 0 6px #ffd166aa;
+  margin:auto;opacity:0;transform:scale(.4);
+  transition:opacity .12s ease,transform .12s ease;
+}
+.pip.on{opacity:1;transform:scale(1)}
+.dice-caption{font-size:12px;font-weight:800;color:var(--cyan);letter-spacing:.3px}
+.dice-arena.disabled .dice-caption{color:var(--muted)}
+
+/* Personaje vizibile & mișcare fluentă */
+.tokens{display:flex;gap:4px;flex-wrap:wrap;margin-top:4px;align-items:center}
+.token{
+  display:inline-flex;align-items:center;gap:3px;
+  font-size:14px;line-height:1;
+  border-radius:8px;padding:3px 6px;
+  font-weight:900;
+  box-shadow:0 3px 10px #0009,0 0 0 2px #ffffff22;
+  transition:transform .2s cubic-bezier(.22,1.25,.36,1),box-shadow .2s ease;
+}
+.token span{font-size:9px;letter-spacing:.4px}
+.token.p0{background:#093847;border:2px solid var(--cyan);color:#bff7ff;box-shadow:0 0 14px #58d8e888}
+.token.p1{background:#471422;border:2px solid var(--red);color:#ffd0d6;box-shadow:0 0 12px #ff758566}
+.token.p2{background:#45310c;border:2px solid var(--gold);color:#fff0c2;box-shadow:0 0 12px #ffd16666}
+.token.p3{background:#2d194a;border:2px solid var(--purple);color:#edd8ff;box-shadow:0 0 12px #c18cff66}
+.token.active-pulse{animation:pulseToken 1.15s infinite alternate}
+.token.step-hop{animation:stepHop .22s ease-out}
+@keyframes pulseToken{from{transform:scale(1)}to{transform:scale(1.12)}}
+@keyframes stepHop{
+  0%{transform:translateY(0) scale(1)}
+  45%{transform:translateY(-8px) scale(1.22)}
+  100%{transform:translateY(0) scale(1.06)}
+}
+
+.center h1{font-size:clamp(20px,2.7vw,32px);margin:0;color:var(--cyan);letter-spacing:2px}
+.center p{max-width:360px;color:var(--muted);font-size:12.5px;margin:0}
+.center .shield{font-size:34px;line-height:1}
+
+.side{display:flex;flex-direction:column;gap:12px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:14px}
+.panel h3{margin:0 0 10px;font-size:15px}
+.players{display:grid;gap:8px}
+.player{background:#1a2e47;border:1px solid #304a68;padding:10px 12px;border-radius:11px;transition:.15s}
+.player.p0-card{border-left:4px solid var(--cyan)}
+.player.p1-card{border-left:4px solid var(--red)}
+.player.p2-card{border-left:4px solid var(--gold)}
+.player.p3-card{border-left:4px solid var(--purple)}
+.player.active{border-color:#ffffffaa;background:#223c5c;box-shadow:0 0 0 1px #ffffff33,0 8px 20px #0005}
+.player.dead{opacity:.48;filter:grayscale(.7)}
+.player-head{display:flex;justify-content:space-between;align-items:center;font-weight:800;font-size:14.5px}
+.p-avatar{font-size:20px;margin-right:4px}
+.badge{font-size:10px;padding:2px 6px;border-radius:999px;background:#0b1929;border:1px solid #48688a;color:var(--cyan);margin-left:5px}
+.badge.online{color:var(--green);border-color:#70e2aa66}
+.money{color:var(--green);font-weight:800}
+.small{font-size:12px;color:var(--muted)}
+.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.actions button{flex:1}
+.dice{font-size:22px;font-weight:900;color:var(--gold)}
+.log{height:175px;overflow:auto;display:flex;flex-direction:column;gap:7px;font-size:12px;color:#c4d3e4}
+.log div{padding-bottom:6px;border-bottom:1px solid #263b54}
+.log .event{color:var(--gold)}.log .bad{color:#ff9aa5}.log .good{color:var(--green)}
+.notice{background:#192f47;border:1px solid #3a5878;border-radius:12px;padding:11px;font-size:13px;margin-top:10px}.notice strong{color:var(--cyan)}
+
+/* Lobby / Multiplayer Modal */
+.modal-bg{position:fixed;inset:0;background:#020812e3;display:none;align-items:center;justify-content:center;padding:16px;z-index:20}
+.modal-bg.show{display:flex}
+.modal{background:#13243a;border:1px solid #44617f;border-radius:18px;padding:22px;width:min(540px,100%);max-height:90vh;overflow:auto;box-shadow:0 25px 90px #000b}
+.modal h2{margin:5px 0 8px}.modal p{color:#c3d2e3}
+.choices{display:grid;gap:9px;margin-top:15px}
+.choices button{text-align:left;background:#203852;color:var(--txt);border:1px solid #365575;padding:12px 14px}
+.choices button:hover{border-color:var(--cyan);background:#264363}
+.choices .sub-opt{display:block;font-size:12px;color:#a8c1dc;font-weight:500;margin-top:3px}
+.tag{font-size:11px;color:var(--gold);font-weight:800;text-transform:uppercase}
+.modal .close{float:right;background:#29415e;color:white}
+.end{text-align:center}.end .trophy{font-size:56px}
+
+.mp-grid{display:grid;gap:12px;margin-top:12px}
+.mp-card{background:#0e1d30;border:1px solid #304e70;border-radius:14px;padding:14px}
+.mp-card h4{margin:0 0 6px;color:var(--cyan);font-size:14px}
+.code-box{display:flex;gap:8px;align-items:center;margin-top:8px}
+.room-code{font-family:monospace;font-size:20px;font-weight:900;letter-spacing:2px;background:#07111e;border:1px dashed var(--cyan);color:var(--gold);padding:8px 14px;border-radius:10px;flex:1;text-align:center}
+.roster{display:grid;gap:6px;margin:10px 0}
+.roster-item{display:flex;justify-content:space-between;align-items:center;background:#162b44;padding:8px 11px;border-radius:9px;font-size:13px}
+.status-pill{display:inline-block;padding:3px 9px;border-radius:999px;font-size:11px;font-weight:700;background:#10293d;border:1px solid #3c658a;color:var(--cyan)}
+
+@media(max-width:900px){
+  .layout{grid-template-columns:1fr}
+  .side{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+  .board{grid-template-rows:repeat(7,minmax(65px,1fr))}
+}
+@media(max-width:600px){
+  header{padding:14px}
+  .layout{display:flex;flex-direction:column}
+  .board-wrap{width:100%;padding:5px}
+  .board{gap:3px;grid-template-rows:repeat(7,minmax(48px,1fr))}
+  .cell{padding:3px}
+  .cell .stripe{margin:-3px -3px 3px}
+  .cell .kind{font-size:7px}
+  .cell .cost{font-size:8px}
+  .cell .name{font-size:8px}
+  .token{font-size:10px;padding:1px 3px}
+  .token span{display:none}
+  .cell.center{padding:5px;gap:4px}
+  .center p{display:none}
+  .center .shield{font-size:22px}
+  .die-box{width:38px;height:38px;padding:5px;border-radius:9px}
+  .pip{width:6px;height:6px}
+  .dice-arena{padding:6px 10px;gap:4px}
+  .dice-caption{font-size:10px}
+  .side{display:flex;width:100%}
+  .log{height:125px}
+}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <div class="brand">⚡ CYBER<b>OPOLY</b></div>
+    <div class="sub" id="modeSubtitle">Mod Solo / Multiplayer Online (GitHub Pages Ready)</div>
+  </div>
+  <div class="head-btns">
+    <button class="success" onclick="openLobby()">🌐 Multiplayer / Cameră</button>
+    <button class="secondary" onclick="showRules()">❔ Reguli</button>
+  </div>
+</header>
+
+<main>
+  <div class="topline">
+    <div class="chip">🌐 Conexiune: <strong id="netChip">Local (Solo vs 2 Boți)</strong></div>
+    <div class="chip">💳 Monedă: <strong>Credite IT (₡)</strong></div>
+    <div class="chip">🎁 Rețea: <strong>Bonusuri & Evenimente Benefice</strong></div>
+  </div>
+
+  <div class="layout">
+    <div class="board-wrap"><div class="board" id="board"></div></div>
+    <aside class="side">
+      <section class="panel"><h3>👥 Jucători & Poziții</h3><div class="players" id="players"></div></section>
+      <section class="panel">
+        <h3>🎲 Control Tură</h3>
+        <div class="dice" id="dice">—</div>
+        <p class="small" id="turnText">Apasă pe zarurile din mijloc sau pe buton.</p>
+        <div class="actions">
+          <button class="primary" id="rollBtn" onclick="roll()">Aruncă zarurile</button>
+          <button class="secondary" id="resetBtn" onclick="handleResetClick()">Joc nou</button>
+        </div>
+        <div class="notice" id="status"><strong>Pregătit?</strong><br>Joacă solo sau apasă „Multiplayer / Cameră” pentru a invita prieteni prin cod sau link!</div>
+      </section>
+      <section class="panel"><h3>📜 Jurnalul rețelei</h3><div class="log" id="log"></div></section>
+      <section class="panel"><h3>🧰 Inventar de securitate</h3><div class="small" id="inventory">Nu ai încă instrumente speciale.</div></section>
+    </aside>
+  </div>
+</main>
+
+<div class="modal-bg" id="modalBg"><div class="modal" id="modal"></div></div>
+
+<script>
+const spaces=[
+  {name:"START",type:"start",desc:"Încasezi 220₡ la trecere + bonus de activitate."},
+  {name:"Antivirus",type:"property",price:120,rent:35,color:"#55c9a3",desc:"Protecție anti-malware."},
+  {name:"Grant Inovare IT",type:"bonus",desc:"Finanțare nerambursabilă pentru securizarea rețelei!"},
+  {name:"Firewall",type:"property",price:140,rent:42,color:"#55c9a3",desc:"Filtrarea traficului."},
+  {name:"Virus: troian",type:"virus",desc:"Un program se dă drept aplicație legitimă."},
+  {name:"Backup Cloud",type:"property",price:160,rent:50,color:"#55c9a3",desc:"Copii de rezervă."},
+  {name:"Bug Bounty",type:"bonus",desc:"Ai descoperit o vulnerabilitate și primești recompensă!"},
+  {name:"Incident de securitate",type:"event",desc:"Alege cum reacționezi sub presiune."},
+  {name:"Criptare BitLocker",type:"property",price:200,rent:65,color:"#7b9cff",desc:"Protecția datelor pe disc."},
+  {name:"Reclamă suspectă",type:"ad",desc:"O ofertă care pare prea bună."},
+  {name:"Sponsorizare Open-Source",type:"bonus",desc:"Comunitatea susține infrastructura ta cu credite și scuturi."},
+  {name:"Actualizare OS",type:"property",price:240,rent:85,color:"#c18cff",desc:"Corectarea vulnerabilităților."},
+  {name:"Virus: ransomware",type:"virus",desc:"Fișierele sunt blocate de malware."},
+  {name:"Wi-Fi WPA3",type:"property",price:260,rent:95,color:"#c18cff",desc:"Rețea wireless securizată."},
+  {name:"Etică profesională",type:"event",desc:"O situație de confidențialitate cu urmări grave."},
+  {name:"Audit Reușit ISO",type:"bonus",desc:"Certificare de securitate cu dividend imediat și venit din proprietăți!"},
+  {name:"Dispozitive mobile",type:"property",price:300,rent:115,color:"#e4a85c",desc:"Protecția telefoanelor."},
+  {name:"Parteneriat Cloud",type:"bonus",desc:"Primești credite gratuite și reducere la chirii."},
+  {name:"UPS & protecție",type:"property",price:320,rent:125,color:"#e4a85c",desc:"Protecție pentru echipamente."},
+  {name:"Incident fizic",type:"event",desc:"Un echipament critic are nevoie de atenție."},
+  {name:"Control acces",type:"property",price:340,rent:135,color:"#e4a85c",desc:"Acces fizic autorizat."},
+  {name:"Virus: spyware",type:"virus",desc:"O aplicație suspectă colectează date."},
+  {name:"Monitorizare SIEM",type:"property",price:360,rent:150,color:"#e879a7",desc:"Detectarea incidentelor."},
+  {name:"Centru de date",type:"property",price:400,rent:175,color:"#e879a7",desc:"Infrastructură IT protejată."}
+];
+
+const positions=[[6,6],[5,6],[4,6],[3,6],[2,6],[1,6],[0,6],[0,5],[0,4],[0,3],[0,2],[0,1],[0,0],[1,0],[2,0],[3,0],[4,0],[5,0],[6,0],[6,1],[6,2],[6,3],[6,4],[6,5]];
+const PIP_MAP={1:[4],2:[0,8],3:[0,4,8],4:[0,2,6,8],5:[0,2,4,6,8],6:[0,2,3,5,6,8]};
+const AVATARS=["🧑‍💻","🦊","🐉","👾"];
+const CLS_LIST=["p0","p1","p2","p3"];
+const TAG_LIST=["P1","P2","P3","P4"];
+
+let players=[],turn=0,rolled=false,animating=false,gameOver=false;
+let dieVals=[5,3],isRollingDice=false,steppingPlayer=-1;
+let logs=[];
+
+// Multiplayer state (PeerJS WebRTC - funcționează direct pe GitHub Pages fără server propriu)
+let net={
+  mode:'solo', // 'solo' | 'host' | 'guest'
+  peer:null,
+  roomCode:'',
+  myPeerId:'',
+  myPlayerIdx:0,
+  myName:'Jucător',
+  conns:[], // pe host: {conn, peerId, name, playerIdx}
+  hostConn:null, // pe guest
+  lobbySlots:[{name:'Tu (Gazdă)',type:'human',peerId:'local'},{name:'BOT-01',type:'bot'},{name:'BOT-02',type:'bot'}]
+};
+
+const $=id=>document.getElementById(id);
+
+function init(){
+  const params=new URLSearchParams(location.search);
+  const joinCode=params.get('room');
+  newSoloGame();
+  if(joinCode){
+    openLobby(joinCode.toUpperCase());
+  }
+}
+
+function makePlayerObj(idx,name,isBot,peerId=null){
+  return {
+    name,
+    tag:isBot?`B${idx}`:TAG_LIST[idx],
+    emoji:isBot?(idx===1?"🤖":"👾"):AVATARS[idx%AVATARS.length],
+    cls:CLS_LIST[idx%CLS_LIST.length],
+    money:1450,
+    pos:0,
+    props:[],
+    alive:true,
+    bot:isBot,
+    peerId,
+    shielded:false,
+    inventory:[]
+  };
+}
+
+function newSoloGame(){
+  cleanupNet();
+  net.mode='solo';
+  net.myPlayerIdx=0;
+  $('netChip').textContent='Local (Solo vs 2 Boți)';
+  $('modeSubtitle').textContent='Mod Solo • Poți deschide o cameră Multiplayer oricând';
+  players=[
+    makePlayerObj(0,"Tu",false,'local'),
+    makePlayerObj(1,"BOT-01",true,null),
+    makePlayerObj(2,"BOT-02",true,null)
+  ];
+  startMatchState('Joc solo început! Beneficiază de granturi IT și învinge boții.');
+}
+
+function startMatchState(welcomeMsg){
+  turn=0;rolled=false;animating=false;gameOver=false;
+  dieVals=[5,3];isRollingDice=false;steppingPlayer=-1;
+  logs=[];
+  addLog(welcomeMsg,'good');
+  $('dice').textContent='—';
+  $('status').innerHTML=`<strong>Meci activ!</strong><br>${welcomeMsg}`;
+  closeModal();
+  syncAll();
+}
+
+function addLog(msg,cls=''){
+  logs.unshift({msg,cls});
+  if(logs.length>45)logs.pop();
+  renderLogs();
+}
+
+function renderLogs(){
+  $('log').innerHTML=logs.map(l=>`<div class="${l.cls||''}">${l.msg}</div>`).join('');
+}
+
+function canLocalAct(){
+  if(gameOver||rolled||animating)return false;
+  const cur=players[turn];
+  if(!cur||!cur.alive)return false;
+  if(net.mode==='solo')return turn===0;
+  return turn===net.myPlayerIdx;
+}
+
+function buildDieHTML(val,isOther){
+  const activePips=PIP_MAP[val]||[4];
+  let pips='';
+  for(let k=0;k<9;k++)pips+=`<span class="pip ${activePips.includes(k)?'on':''}"></span>`;
+  return `<div class="die-box ${isRollingDice?'rolling':''} ${isOther?'other-turn':''}">${pips}</div>`;
+}
+
+function updateCenterDiceUI(){
+  const arena=$('diceArena');
+  if(!arena)return;
+  const canRoll=canLocalAct();
+  const isOther=turn!==net.myPlayerIdx;
+  arena.className=`dice-arena ${canRoll?'can-roll':'disabled'}`;
+  arena.innerHTML=`
+    <div class="dice-pair">
+      ${buildDieHTML(dieVals[0],isOther)}
+      ${buildDieHTML(dieVals[1],isOther)}
+    </div>
+    <div class="dice-caption">${
+      isRollingDice
+        ? '🎲 Se aruncă zarurile...'
+        : canRoll
+          ? '🖱️ Apasă pe zaruri pentru a arunca!'
+          : `${players[turn]?.name||'Rețea'}: ${dieVals[0]} + ${dieVals[1]} = ${dieVals[0]+dieVals[1]}`
+    }</div>
+  `;
+}
+
+function animateDiceRoll(finalA,finalB,callback){
+  isRollingDice=true;
+  let ticks=0;
+  const timer=setInterval(()=>{
+    ticks++;
+    dieVals=[1+Math.floor(Math.random()*6),1+Math.floor(Math.random()*6)];
+    updateCenterDiceUI();
+    if(ticks>=10){
+      clearInterval(timer);
+      isRollingDice=false;
+      dieVals=[finalA,finalB];
+      updateCenterDiceUI();
+      setTimeout(callback,200);
+    }
+  },60);
+}
+
+function render(){
+  renderBoard();
+  renderLogs();
+  $('players').innerHTML=players.map((p,i)=>{
+    const isActive=!gameOver && turn===i && p.alive;
+    const isMe=i===net.myPlayerIdx;
+    return `
+      <div class="player ${p.cls}-card ${isActive?'active':''} ${!p.alive?'dead':''}">
+        <div class="player-head">
+          <span><span class="p-avatar">${p.emoji}</span>${p.name}${isMe?'<span class="badge online">TU</span>':''}${isActive?'<span class="badge">ACTIV</span>':''}</span>
+          <span class="money">${p.money}₡</span>
+        </div>
+        <div class="small">${p.alive?`📍 ${spaces[p.pos].name} • 🏢 ${p.props.length} prop. ${p.shielded?'• 🛡️':''}`:'❌ Eliminat'}</div>
+      </div>`;
+  }).join('');
+
+  const me=players[net.myPlayerIdx];
+  if(me){
+    const invParts=[...me.inventory];
+    if(me.shielded)invParts.push('🛡️ Scut activ (-50% chirie)');
+    $('inventory').textContent=invParts.length?invParts.join(' • '):'Nu ai încă instrumente speciale.';
+  }
+
+  const canRoll=canLocalAct();
+  $('rollBtn').disabled=!canRoll;
+  if(!gameOver){
+    if(canRoll){
+      $('turnText').textContent='Este rândul tău! Apasă pe zaruri.';
+    }else if(players[turn]){
+      $('turnText').textContent=`Rândul lui ${players[turn].name}…`;
+    }
+  }
+}
+
+function renderBoard(){
+  let html=Array(49).fill('');
+  const canRoll=canLocalAct();
+  const isOther=turn!==net.myPlayerIdx;
+  html[8+1*7+1]=`
+    <div class="cell center">
+      <div class="shield">🛡️</div>
+      <h1>CYBEROPOLY</h1>
+      <div id="diceArena" class="dice-arena ${canRoll?'can-roll':'disabled'}" onclick="roll()" title="Apasă pentru a arunca zarurile">
+        <div class="dice-pair">
+          ${buildDieHTML(dieVals[0],isOther)}
+          ${buildDieHTML(dieVals[1],isOther)}
+        </div>
+        <div class="dice-caption">${
+          isRollingDice
+            ? '🎲 Se aruncă zarurile...'
+            : canRoll
+              ? '🖱️ Apasă pe zaruri pentru a arunca!'
+              : `${players[turn]?.name||'Rețea'}: ${dieVals[0]} + ${dieVals[1]} = ${dieVals[0]+dieVals[1]}`
+        }</div>
+      </div>
+      <p>Construiește infrastructura, profită de granturi IT și domină rețeaua.</p>
+    </div>`;
+
+  spaces.forEach((s,i)=>{
+    const [r,c]=positions[i],idx=r*7+c;
+    const owner=players.find(p=>p.alive && p.props.includes(i));
+    const hasSteppingHere=steppingPlayer>=0 && players[steppingPlayer]?.pos===i;
+    const tokens=players.filter(p=>p.alive && p.pos===i).map(p=>{
+      const pIdx=players.indexOf(p);
+      const act=!gameOver && turn===pIdx && steppingPlayer!==pIdx?'active-pulse':'';
+      const hop=steppingPlayer===pIdx?'step-hop':'';
+      return `<span class="token ${p.cls} ${act} ${hop}">${p.emoji}<span>${p.tag}</span></span>`;
+    }).join('');
+    const kind=s.type==='property'?'PROPRIETATE':s.type==='virus'?'VIRUS':s.type==='start'?'START':s.type==='ad'?'RECLAMĂ':s.type==='bonus'?'BONUS IT':'EVENIMENT';
+    const stripe=s.color?`<div class="stripe" style="background:${s.color}"></div>`:s.type==='bonus'?`<div class="stripe" style="background:var(--green)"></div>`:'';
+    const ownerColor=owner?(owner.cls==='p0'?'var(--cyan)':owner.cls==='p1'?'var(--red)':owner.cls==='p2'?'var(--gold)':'var(--purple)'):'';
+    const ownerTxt=owner?`<div class="small" style="color:${ownerColor};font-weight:700">Deținut: ${owner.name}</div>`:'';
+    html[idx]=`<div class="cell ${s.type==='bonus'?'bonus-cell':''} ${hasSteppingHere?'step-highlight':''}">${stripe}<div><div class="kind">${kind}</div><div class="name">${s.name}</div></div><div><div class="cost">${s.price?s.price+'₡':s.type==='bonus'?'+Recompensă':''}</div>${ownerTxt}<div class="tokens">${tokens}</div></div></div>`;
+  });
+
+  $('board').innerHTML=html.join('');
+}
+
+// ==================== MULTIPLAYER PEERJS (GITHUB PAGES READY) ====================
+function cleanupNet(){
+  if(net.peer){try{net.peer.destroy();}catch(e){}}
+  net.peer=null;
+  net.conns=[];
+  net.hostConn=null;
+  net.roomCode='';
+}
+
+function genRoomCode(){
+  const chars='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let s='CYB-';
+  for(let i=0;i<4;i++)s+=chars[Math.floor(Math.random()*chars.length)];
+  return s;
+}
+
+function openLobby(prefillCode=''){
+  const savedName=localStorage.getItem('cyberopoly_name')||'';
+  $('modal').innerHTML=`
+    <button class="close" onclick="endModal()">×</button>
+    <div class="tag">MULTIPLAYER P2P • FĂRĂ SERVER</div>
+    <h2>🌐 Joacă cu prietenii (GitHub Pages)</h2>
+    <p class="small">Folosește conexiune directă WebRTC (PeerJS). Funcționează imediat când urci fișierul pe GitHub Pages.</p>
+    <div style="margin:10px 0">
+      <label class="small">Numele tău în joc:</label>
+      <input id="mpNameInput" placeholder="Ex: Andrei" value="${savedName||net.myName}">
+    </div>
+    <div class="mp-grid">
+      <div class="mp-card">
+        <h4>1️⃣ Creează o cameră nouă (Gazdă)</h4>
+        <p class="small">Generează un cod de cameră sau un link direct pe care îl trimiți prietenilor.</p>
+        <button class="primary" style="width:100%;margin-top:6px" onclick="createRoom()">Creează cameră multiplayer</button>
+        <div id="hostLobbyArea"></div>
+      </div>
+      <div class="mp-card">
+        <h4>2️⃣ Intră într-o cameră existentă</h4>
+        <div style="display:flex;gap:8px;margin-top:6px">
+          <input id="joinCodeInput" placeholder="Cod cameră (ex: CYB-7K9P)" value="${prefillCode}">
+          <button class="success" onclick="joinRoom()">Conectează-te</button>
+        </div>
+        <div id="guestLobbyArea" class="small" style="margin-top:8px"></div>
+      </div>
+    </div>
+  `;
+  $('modalBg').classList.add('show');
+}
+
+function createRoom(){
+  const name=($('mpNameInput')?.value||'Gazdă').trim().slice(0,16)||'Gazdă';
+  localStorage.setItem('cyberopoly_name',name);
+  cleanupNet();
+  net.mode='host';
+  net.myName=name;
+  net.myPlayerIdx=0;
+  net.roomCode=genRoomCode();
+  net.lobbySlots=[{name:`${name} (Gazdă)`,type:'human',peerId:'host'}];
+
+  const area=$('hostLobbyArea');
+  area.innerHTML=`<div class="small" style="margin-top:8px">⏳ Se inițializează camera...</div>`;
+
+  const peer=new Peer(net.roomCode);
+  net.peer=peer;
+
+  peer.on('open',id=>{
+    net.myPeerId=id;
+    $('netChip').textContent=`Gazdă (${id})`;
+    $('modeSubtitle').textContent=`Multiplayer Gazdă • Cod cameră: ${id}`;
+    renderHostLobby();
+  });
+
+  peer.on('connection',conn=>{
+    conn.on('open',()=>{
+      if(net.lobbySlots.length>=4){
+        conn.send({type:'full'});
+        setTimeout(()=>conn.close(),200);
+        return;
+      }
+      conn.on('data',data=>handleHostMessage(conn,data));
+    });
+    conn.on('close',()=>{
+      net.conns=net.conns.filter(c=>c.conn!==conn);
+      net.lobbySlots=net.lobbySlots.filter(s=>s.peerId!==conn.peer);
+      if(players.length){
+        const p=players.find(x=>x.peerId===conn.peer);
+        if(p && p.alive){
+          p.bot=true;
+          p.name+=' (BOT)';
+          addLog(`${p.name} s-a deconectat și a fost preluat de AI.`,'bad');
+          syncAll();
+        }
+      }
+      renderHostLobby();
+    });
+  });
+
+  peer.on('error',err=>{
+    if(area)area.innerHTML=`<div class="small" style="color:var(--red);margin-top:8px">Eroare conexiune: ${err.type}. Încearcă din nou.</div>`;
+  });
+}
+
+function renderHostLobby(){
+  const area=$('hostLobbyArea');
+  if(!area)return;
+  const shareUrl=`${location.origin}${location.pathname}?room=${encodeURIComponent(net.roomCode)}`;
+  const canAddBot=net.lobbySlots.length<4;
+  area.innerHTML=`
+    <div class="code-box">
+      <div class="room-code">${net.roomCode}</div>
+      <button class="secondary" onclick="copyShareLink('${shareUrl}')">📋 Copiază Link</button>
+    </div>
+    <div class="roster">
+      ${net.lobbySlots.map((s,idx)=>`
+        <div class="roster-item">
+          <span>${idx===0?'👑':s.type==='bot'?'🤖':'🧑‍💻'} <b>${s.name}</b></span>
+          ${idx>0 && s.type==='bot'?`<button class="danger" style="padding:3px 8px;font-size:11px" onclick="removeLobbyBot(${idx})">Scoate</button>`:`<span class="status-pill">${idx===0?'Gazdă':'Conectat'}</span>`}
+        </div>
+      `).join('')}
+    </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      ${canAddBot?`<button class="secondary" onclick="addLobbyBot()">+ Adaugă Bot AI</button>`:''}
+      <button class="primary" style="flex:1" ${net.lobbySlots.length<2?'disabled':''} onclick="startMultiplayerMatch()">🚀 Începe Meciul (${net.lobbySlots.length} jucători)</button>
+    </div>
+  `;
+}
+
+function addLobbyBot(){
+  if(net.lobbySlots.length>=4)return;
+  const num=net.lobbySlots.filter(s=>s.type==='bot').length+1;
+  net.lobbySlots.push({name:`BOT-0${num}`,type:'bot',peerId:null});
+  renderHostLobby();
+}
+
+function removeLobbyBot(idx){
+  net.lobbySlots.splice(idx,1);
+  renderHostLobby();
+}
+
+function copyShareLink(url){
+  navigator.clipboard?.writeText(url);
+  addLog('Linkul camerei a fost copiat în clipboard!','good');
+}
+
+function joinRoom(){
+  const name=($('mpNameInput')?.value||'Jucător').trim().slice(0,16)||'Jucător';
+  const code=($('joinCodeInput')?.value||'').trim().toUpperCase();
+  const area=$('guestLobbyArea');
+  if(!code){
+    area.innerHTML=`<span style="color:var(--red)">Introdu codul camerei gazdei.</span>`;
+    return;
+  }
+  localStorage.setItem('cyberopoly_name',name);
+  cleanupNet();
+  net.mode='guest';
+  net.myName=name;
+  net.roomCode=code;
+  area.innerHTML=`⏳ Se conectează la camera <b>${code}</b>...`;
+
+  const peer=new Peer();
+  net.peer=peer;
+
+  peer.on('open',id=>{
+    net.myPeerId=id;
+    const conn=peer.connect(code,{reliable:true});
+    net.hostConn=conn;
+
+    conn.on('open',()=>{
+      $('netChip').textContent=`Conectat la ${code}`;
+      $('modeSubtitle').textContent=`Multiplayer Client • Cameră: ${code}`;
+      area.innerHTML=`<span style="color:var(--green)">✅ Conectat la <b>${code}</b>! Așteaptă ca gazda să pornească meciul...</span>`;
+      conn.send({type:'hello',name,peerId:id});
+    });
+
+    conn.on('data',data=>handleGuestMessage(data));
+    conn.on('close',()=>{
+      addLog('Conexiunea cu gazda s-a închis.','bad');
+      $('netChip').textContent='Deconectat';
+    });
+  });
+
+  peer.on('error',err=>{
+    area.innerHTML=`<span style="color:var(--red)">Nu s-a putut conecta (${err.type}). Verifică codul camerei.</span>`;
+  });
+}
+
+function handleHostMessage(conn,data){
+  if(data.type==='hello'){
+    if(net.lobbySlots.length>=4)return;
+    const slotIdx=net.lobbySlots.length;
+    net.conns.push({conn,peerId:data.peerId,name:data.name,playerIdx:slotIdx});
+    net.lobbySlots.push({name:data.name,type:'human',peerId:data.peerId});
+    renderHostLobby();
+  }else if(data.type==='req_roll'){
+    const sender=net.conns.find(c=>c.conn===conn);
+    if(sender && turn===sender.playerIdx && !rolled && !animating && !gameOver){
+      executeRollForPlayer(sender.playerIdx);
+    }
+  }else if(data.type==='req_choice'){
+    const sender=net.conns.find(c=>c.conn===conn);
+    if(sender && window.pendingRemoteChoice && window.pendingRemoteChoice.playerIdx===sender.playerIdx){
+      const fn=window.pendingRemoteChoice.opts[data.choiceIdx]?.fn;
+      window.pendingRemoteChoice=null;
+      if(fn)fn();
+    }
+  }
+}
+
+function handleGuestMessage(data){
+  if(data.type==='full'){
+    alert('Camera este plină (maxim 4 jucători).');
+    newSoloGame();
+  }else if(data.type==='state'){
+    players=data.players;
+    turn=data.turn;
+    rolled=data.rolled;
+    animating=data.animating;
+    gameOver=data.gameOver;
+    dieVals=data.dieVals;
+    isRollingDice=data.isRollingDice;
+    steppingPlayer=data.steppingPlayer;
+    logs=data.logs;
+    net.myPlayerIdx=players.findIndex(p=>p.peerId===net.myPeerId);
+    if(net.myPlayerIdx<0)net.myPlayerIdx=1;
+    $('dice').textContent=data.diceText;
+    $('status').innerHTML=data.statusHtml;
+    if($('modalBg').classList.contains('show') && !window.guestHasPrompt){
+      endModal();
+    }
+    render();
+    if(data.endState){
+      showEnd(data.endState.winnerName,data.endState.isWinner);
+    }
+  }else if(data.type==='prompt'){
+    window.guestHasPrompt=true;
+    choiceModal(data.title,data.desc,data.options.map((lbl,idx)=>({
+      label:lbl.label,
+      sub:lbl.sub,
+      fn:()=>{
+        window.guestHasPrompt=false;
+        endModal();
+        net.hostConn?.send({type:'req_choice',choiceIdx:idx});
+      }
+    })),false);
+  }
+}
+
+function startMultiplayerMatch(){
+  if(net.mode!=='host' || net.lobbySlots.length<2)return;
+  players=net.lobbySlots.map((s,idx)=>makePlayerObj(idx,s.name.replace(' (Gazdă)',''),s.type==='bot',s.peerId));
+  net.myPlayerIdx=0;
+  startMatchState(`Meci multiplayer pornit cu ${players.length} jucători!`);
+}
+
+function syncAll(extra={}){
+  render();
+  if(net.mode==='host'){
+    const payload={
+      type:'state',
+      players,turn,rolled,animating,gameOver,dieVals,isRollingDice,steppingPlayer,logs,
+      diceText:$('dice').textContent,
+      statusHtml:$('status').innerHTML,
+      ...extra
+    };
+    net.conns.forEach(c=>{
+      if(c.conn.open)c.conn.send(payload);
+    });
+  }
+}
+
+function handleResetClick(){
+  if(net.mode==='guest'){
+    newSoloGame();
+  }else if(net.mode==='host'){
+    startMultiplayerMatch();
+  }else{
+    newSoloGame();
+  }
+}
+
+// ==================== MECANICA DE JOC & EVENIMENTE BENEFICE ====================
+function applyMoney(i,delta,reason){
+  const p=players[i];
+  p.money+=delta;
+  if(delta>=0){
+    addLog(`${p.name}: +${delta}₡ (${reason}).`,'good');
+  }else{
+    addLog(`${p.name}: ${delta}₡ (${reason}).`,'bad');
+  }
+  syncAll();
+  if(p.money<=0){
+    p.money=0;
+    eliminate(i);
+    return false;
+  }
+  return true;
+}
+
+function roll(){
+  if(!canLocalAct())return;
+  if(net.mode==='guest'){
+    net.hostConn?.send({type:'req_roll'});
+    return;
+  }
+  executeRollForPlayer(turn);
+}
+
+function executeRollForPlayer(i){
+  const a=1+Math.floor(Math.random()*6),b=1+Math.floor(Math.random()*6),n=a+b;
+  rolled=true;
+  animating=true;
+  syncAll();
+
+  animateDiceRoll(a,b,()=>{
+    $('dice').textContent=`🎲 ${players[i].name}: ${a} + ${b} = ${n}`;
+    syncAll();
+    movePlayerStepByStep(i,n);
+  });
+}
+
+function movePlayerStepByStep(i,steps){
+  const p=players[i];
+  let remaining=steps;
+  steppingPlayer=i;
+
+  function stepOnce(){
+    if(gameOver||!p.alive){
+      steppingPlayer=-1;
+      animating=false;
+      syncAll();
+      return;
+    }
+    if(remaining<=0){
+      steppingPlayer=-1;
+      animating=false;
+      syncAll();
+      setTimeout(()=>resolveSpace(i),160);
+      return;
+    }
+    remaining--;
+    const prev=p.pos;
+    p.pos=(p.pos+1)%spaces.length;
+    if(prev===spaces.length-1 && p.pos===0){
+      p.money+=220;
+      addLog(`${p.name} a trecut de START și primește +220₡!`,'good');
+    }
+    syncAll();
+    setTimeout(stepOnce,220);
+  }
+
+  stepOnce();
+}
+
+function presentDecision(i,title,desc,opts){
+  // Dacă e jucătorul gazdă (sau solo), afișăm modalul local
+  if(i===net.myPlayerIdx){
+    choiceModal(title,desc,opts,true);
+    return;
+  }
+  // Dacă e un jucător conectat (guest), îi trimitem opțiunile prin WebRTC
+  const remote=net.conns.find(c=>c.playerIdx===i);
+  if(remote && remote.conn.open){
+    window.pendingRemoteChoice={playerIdx:i,opts};
+    $('status').innerHTML=`<strong>${players[i].name}</strong> ia o decizie strategică…`;
+    syncAll();
+    remote.conn.send({
+      type:'prompt',
+      title,
+      desc,
+      options:opts.map(o=>({label:o.label,sub:o.sub||''}))
+    });
+  }else{
+    // Fallback dacă s-a deconectat
+    opts[0].fn();
+  }
+}
+
+function resolveSpace(i){
+  const p=players[i],s=spaces[p.pos];
+  $('status').innerHTML=`<strong>${p.name} a ajuns la ${s.name}.</strong><br>${s.desc}`;
+  syncAll();
+
+  if(s.type==='property'){
+    const owner=players.find(x=>x.alive && x.props.includes(p.pos));
+    if(owner && owner!==p){
+      let rent=s.rent;
+      if(p.shielded){
+        rent=Math.ceil(rent/2);
+        p.shielded=false;
+        addLog(`Scutul digital al lui ${p.name} a redus chiria la jumătate!`,'good');
+      }
+      const paid=Math.min(p.money,rent);
+      owner.money+=paid;
+      if(!applyMoney(i,-paid,`chirie către ${owner.name} pe ${s.name}`))return;
+    }else if(!owner){
+      if(!p.bot){
+        const discounted=Math.max(60,Math.round(s.price*0.75));
+        presentDecision(
+          i,
+          'Proprietate disponibilă',
+          `Cumperi <b>${s.name}</b> (Chirie: <b>${s.rent}₡</b>)?`,
+          [
+            {
+              label:`Cumpără standard (${s.price}₡)`,
+              sub:'Achiziție sigură, fără penalizări suplimentare.',
+              fn:()=>{
+                if(p.money<s.price){addLog(`${p.name} nu are suficiente credite pentru ${s.name}.`,'bad');finishResolution(i);return;}
+                p.props.push(p.pos);
+                if(applyMoney(i,-s.price,`cumpărare ${s.name}`))finishResolution(i);
+              }
+            },
+            {
+              label:`Ofertă riscantă pe discount (${discounted}₡)`,
+              sub:'55% șansă să economisești acum • 45% șansă la un audit de 130₡.',
+              fn:()=>{
+                if(p.money<discounted){addLog(`${p.name} nu are suficiente credite pentru oferta de ${discounted}₡.`,'bad');finishResolution(i);return;}
+                p.props.push(p.pos);
+                if(!applyMoney(i,-discounted,`ofertă riscantă ${s.name}`))return;
+                if(Math.random()<0.55){
+                  addLog(`Negocierea lui ${p.name} pentru ${s.name} a reușit!`,'good');
+                  finishResolution(i);
+                }else{
+                  if(applyMoney(i,-130,'audit de conformitate la achiziție'))finishResolution(i);
+                }
+              }
+            },
+            {
+              label:'Treci mai departe',
+              sub:'Păstrezi lichiditățile pentru incidente și chirii.',
+              fn:()=>finishResolution(i)
+            }
+          ]
+        );
+        return;
+      }else{
+        botBuy(i,p.pos);
+      }
+    }
+  }else if(s.type==='bonus'){
+    if(beneficialSpaceEvent(i,s.name)===false)return;
+  }else if(s.type==='virus'){
+    if(virusEvent(i,s.name)===false)return;
+  }else if(s.type==='ad'){
+    if(adEvent(i,s.name)===false)return;
+  }else if(s.type==='event'){
+    if(generalEvent(i,s.name)===false)return;
+  }
+
+  finishResolution(i);
+}
+
+function botBuy(i,pos){
+  const p=players[i],s=spaces[pos];
+  if(p.money>s.price+120 && Math.random()<0.78){
+    p.props.push(pos);
+    applyMoney(i,-s.price,`cumpărare ${s.name}`);
+  }else{
+    addLog(`${p.name} evită cumpărarea ${s.name}.`);
+  }
+}
+
+// NOU: Evenimente beneficiare dedicate (câștiguri garantate + alegeri strategice pozitive)
+function beneficialSpaceEvent(i,name){
+  const p=players[i];
+  if(!p.bot){
+    let opts=[];
+    if(name==='Grant Inovare IT'){
+      opts=[
+        {
+          label:'Încasează grantul direct (+180₡)',
+          sub:'Finanțare garantată în contul rețelei tale.',
+          fn:()=>{if(applyMoney(i,180,'Grant Inovare IT'))finishResolution(i);}
+        },
+        {
+          label:'Investește grantul în echipamente (+110₡ + Scut digital)',
+          sub:'Primești credite și un Scut digital în inventar.',
+          fn:()=>{
+            p.inventory.push('Scut digital');
+            if(applyMoney(i,110,'Grant + Scut digital'))finishResolution(i);
+          }
+        }
+      ];
+    }else if(name==='Bug Bounty'){
+      opts=[
+        {
+          label:'Raportează bug-ul critic (+160₡)',
+          sub:'Recompensă imediată și sigură din programul Bug Bounty.',
+          fn:()=>{if(applyMoney(i,160,'recompensă Bug Bounty'))finishResolution(i);}
+        },
+        {
+          label:'Solicită bonus de cercetare extinsă',
+          sub:'75% șansă: +260₡ • 25% șansă: +90₡ (câștig garantat în ambele cazuri!).',
+          fn:()=>{
+            const gain=Math.random()<0.75?260:90;
+            if(applyMoney(i,gain,'cercetare Bug Bounty'))finishResolution(i);
+          }
+        }
+      ];
+    }else if(name==='Sponsorizare Open-Source'){
+      opts=[
+        {
+          label:'Pachet complet comunitate (+140₡ + Scut temporar -50% chirie)',
+          sub:'Primești fonduri și protecție la următoarea chirie.',
+          fn:()=>{
+            p.shielded=true;
+            if(applyMoney(i,140,'sponsorizare Open-Source'))finishResolution(i);
+          }
+        },
+        {
+          label:'Donator principal (+200₡)',
+          sub:'Bonus maxim de lichiditate.',
+          fn:()=>{if(applyMoney(i,200,'finanțare Open-Source'))finishResolution(i);}
+        }
+      ];
+    }else if(name==='Audit Reușit ISO'){
+      const propBonus=p.props.length*45;
+      opts=[
+        {
+          label:`Dividend de conformitate (+130₡ + ${propBonus}₡ din proprietăți)`,
+          sub:`Primești 45₡ extra pentru fiecare proprietate deținută (${p.props.length}).`,
+          fn:()=>{if(applyMoney(i,130+propBonus,'dividend Audit ISO'))finishResolution(i);}
+        },
+        {
+          label:'Certificare + Scut digital (+120₡ + Scut)',
+          sub:'Crești bugetul și adaugi un Scut digital în inventar.',
+          fn:()=>{
+            p.inventory.push('Scut digital');
+            if(applyMoney(i,120,'certificare ISO + Scut'))finishResolution(i);
+          }
+        }
+      ];
+    }else{
+      opts=[
+        {
+          label:'Activează parteneriatul Cloud (+170₡)',
+          sub:'Credit instant pentru dezvoltarea rețelei.',
+          fn:()=>{if(applyMoney(i,170,'Parteneriat Cloud'))finishResolution(i);}
+        },
+        {
+          label:'Pachet infrastructură (+115₡ + Scut digital + Scut chirie)',
+          sub:'Primești ambele tipuri de scuturi și credite.',
+          fn:()=>{
+            p.inventory.push('Scut digital');
+            p.shielded=true;
+            if(applyMoney(i,115,'pachet complet Cloud'))finishResolution(i);
+          }
+        }
+      ];
+    }
+    presentDecision(i,'🎁 Bonus Rețea: '+name,'Ai accesat o oportunitate benefică! Alege avantajul preferat:',opts);
+    return false;
+  }else{
+    const gain=150+p.props.length*20;
+    return applyMoney(i,gain,`bonus ${name}`);
+  }
+}
+
+function virusEvent(i,name){
+  const p=players[i];
+  if(!p.bot){
+    const hasShield=p.inventory.includes('Scut digital');
+    const opts=[
+      {
+        label:'Izolare completă & scanare (-85₡)',
+        sub:'Cost clar, dar oprești rapid răspândirea.',
+        fn:()=>{if(applyMoney(i,-85,`izolare ${name}`))finishResolution(i);}
+      },
+      {
+        label:'Pariază pe patch rapid fără oprire',
+        sub:'55% șansă să primești chiar un bonus (+40₡) • 45% șansă la avarie (-190₡).',
+        fn:()=>{
+          const delta=Math.random()<0.55?40:-190;
+          if(applyMoney(i,delta,`patch rapid la ${name}`))finishResolution(i);
+        }
+      },
+      {
+        label:hasShield?'Folosește Scutul digital (blochează + +50₡ recompensă)':'Încearcă blocare fără scut (-130₡)',
+        sub:hasShield?'Consumă un Scut digital, anulează paguba și primești +50₡ pentru prevenție!':'Fără scut, remedierea te costă 130₡.',
+        fn:()=>{
+          if(hasShield){
+            const idx=p.inventory.indexOf('Scut digital');
+            if(idx>-1)p.inventory.splice(idx,1);
+            addLog(`Scutul digital al lui ${p.name} a blocat ${name}!`,'good');
+            if(applyMoney(i,50,'bonus prevenție cu Scut'))finishResolution(i);
+          }else{
+            if(applyMoney(i,-130,`remediere fără scut la ${name}`))finishResolution(i);
+          }
+        }
+      }
+    ];
+    presentDecision(i,'⚠️ Alertă critică: '+name,'Un virus amenință rețeaua. Cum reacționezi?',opts);
+    return false;
+  }else{
+    const loss=Math.random()<0.45?-85:-155;
+    return applyMoney(i,loss,`atac ${name}`);
+  }
+}
+
+function adEvent(i,name){
+  const p=players[i];
+  if(!p.bot){
+    const opts=[
+      {
+        label:'Audit rapid & activează oferta',
+        sub:'65% șansă: +140₡ și primești un Scut digital • 35% șansă: -150₡.',
+        fn:()=>{
+          if(Math.random()<0.65){
+            p.inventory.push('Scut digital');
+            if(applyMoney(i,140,`ofertă verificată (${name})`))finishResolution(i);
+          }else{
+            if(applyMoney(i,-150,`capcană în ${name}`))finishResolution(i);
+          }
+        }
+      },
+      {
+        label:'Instalează imediat fără verificare',
+        sub:'45% șansă: +190₡ • 55% șansă: -210₡.',
+        fn:()=>{
+          const delta=Math.random()<0.45?190:-210;
+          if(applyMoney(i,delta,`instalare fără audit (${name})`))finishResolution(i);
+        }
+      },
+      {
+        label:'Raportează reclama ca spam (+35₡)',
+        sub:'Primești o mică recompensă pentru raportarea securității.',
+        fn:()=>{if(applyMoney(i,35,`raportare spam (${name})`))finishResolution(i);}
+      }
+    ];
+    presentDecision(i,'📢 '+name,'Reclamele ascund fie un avantaj tactic, fie o capcană.',opts);
+    return false;
+  }else{
+    const delta=Math.random()<0.5?115:-135;
+    return applyMoney(i,delta,`reclamă ${name}`);
+  }
+}
+
+function generalEvent(i,name){
+  const p=players[i];
+  if(!p.bot){
+    const opts=[
+      {
+        label:'Raportează & optimizează sistemul (+60₡)',
+        sub:'Transparența aduce încredere și un bonus din partea echipei.',
+        fn:()=>{if(applyMoney(i,60,`optimizare ${name}`))finishResolution(i);}
+      },
+      {
+        label:'Ascunde incidentul și forțează performanța',
+        sub:'50% șansă: +170₡ • 50% șansă: -210₡ penalizare.',
+        fn:()=>{
+          const delta=Math.random()<0.5?170:-210;
+          if(applyMoney(i,delta,`risc asumat la ${name}`))finishResolution(i);
+        }
+      },
+      {
+        label:'Activează protocol de urgență (-75₡)',
+        sub:'Primești Scut temporar (-50% la următoarea chirie) și un Scut digital.',
+        fn:()=>{
+          p.shielded=true;
+          p.inventory.push('Scut digital');
+          if(applyMoney(i,-75,`protocol urgență (${name})`))finishResolution(i);
+        }
+      }
+    ];
+    presentDecision(i,'⚙️ '+name,'Situație critică în rețea. Alege între siguranță și risc.',opts);
+    return false;
+  }else{
+    const delta=Math.random()<0.5?120:-140;
+    return applyMoney(i,delta,`eveniment ${name}`);
+  }
+}
+
+function choiceModal(title,desc,opts,allowClose=false){
+  $('modal').innerHTML=`${allowClose?'<button class="close" onclick="endModal()">×</button>':''}<div class="tag">DECIZIE ÎN REȚEA</div><h2>${title}</h2><p>${desc}</p><div class="choices">${opts.map((o,i)=>`<button onclick="modalChoice(${i})">${o.label}${o.sub?`<span class="sub-opt">${o.sub}</span>`:''}</button>`).join('')}</div>`;
+  window.currentChoices=opts;
+  $('modalBg').classList.add('show');
+}
+function modalChoice(i){
+  const o=window.currentChoices?.[i];
+  endModal();
+  if(o)o.fn();
+}
+function endModal(){$('modalBg').classList.remove('show');}
+
+function showRules(){
+  $('modal').innerHTML=`<button class="close" onclick="endModal()">×</button><div class="tag">GHID DE JOC & GITHUB</div><h2>🎮 Cum se joacă Cyberopoly</h2><ul><li><b>Multiplayer pe GitHub Pages:</b> încarcă acest fișier ca <code>index.html</code> într-un repository GitHub și activează GitHub Pages. Apasă <b>Multiplayer / Cameră</b> pentru a genera un cod sau link de invitație.</li><li><b>Evenimente benefice:</b> câmpurile verzi (<i>Grant Inovare IT, Bug Bounty, Sponsorizare Open-Source, Audit ISO, Parteneriat Cloud</i>) oferă credite garantate, dividende pe proprietăți și scuturi.</li><li><b>Zaruri interactive:</b> apasă direct pe cele două pătrățele din mijloc pentru a arunca.</li><li><b>Victorie:</b> ultimul jucător rămas cu credite câștigă!</li></ul><button class="primary" onclick="endModal()">Am înțeles</button>`;
+  $('modalBg').classList.add('show');
+}
+
+function eliminate(i){
+  const p=players[i];
+  if(!p.alive)return;
+  p.alive=false;
+  p.props=[];
+  addLog(`${p.name} a rămas fără credite și a fost eliminat!`,'bad');
+  const alive=players.filter(x=>x.alive);
+  if(alive.length<=1){
+    gameOver=true;
+    const winner=alive[0]||players[0];
+    const isMeWinner=players.indexOf(winner)===net.myPlayerIdx;
+    syncAll({endState:{winnerName:winner.name,isWinner:isMeWinner}});
+    showEnd(winner.name,isMeWinner);
+    return;
+  }
+  syncAll();
+}
+
+function finishResolution(i){
+  if(gameOver)return;
+  // Găsește următorul jucător în viață
+  let next=-1;
+  for(let step=1;step<=players.length;step++){
+    const cand=(i+step)%players.length;
+    if(players[cand].alive){next=cand;break;}
+  }
+  if(next===-1)return;
+  turn=next;
+  rolled=false;
+  animating=false;
+  $('dice').textContent='—';
+  syncAll();
+
+  if(players[turn].bot){
+    setTimeout(()=>botTurn(turn),550);
+  }
+}
+
+function botTurn(i){
+  if(gameOver||turn!==i||!players[i].alive)return;
+  executeRollForPlayer(i);
+}
+
+function showEnd(winnerName,isWinner){
+  $('modal').innerHTML=`<div class="end"><div class="trophy">${isWinner?'🏆':'💻'}</div><div class="tag">${isWinner?'VICTORIE':'MECI ÎNCHEIAT'}</div><h2>${isWinner?'Ai câștigat partida!':`${winnerName} a câștigat partida!`}</h2><p>${isWinner?'Ai gestionat excelent resursele, granturile și riscurile din rețea.':'Rețeaua a fost dominată de adversar. Încearcă o nouă strategie!'}</p><button class="primary" onclick="handleResetClick()">Joacă din nou</button></div>`;
+  $('modalBg').classList.add('show');
+  $('rollBtn').disabled=true;
+}
+
+init();
+</script>
+</body>
+</html>
